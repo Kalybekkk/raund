@@ -127,10 +127,10 @@ const money=n=>Number(n).toLocaleString('ru-RU')+' ₸';
 const KEY='raund-v1';
 // у каждой группы свои условия; solo – индивидуальные занятия, без времени
 const plan0=()=>[
-  {id:'g1',name:'Дети 1',solo:false,days:[1,3,5],from:'09:00',to:'10:30',total:12,freeze:3,price:15000},
-  {id:'g2',name:'Дети 2',solo:false,days:[2,4,6],from:'09:00',to:'10:30',total:12,freeze:3,price:15000},
-  {id:'g3',name:'Вечер',solo:false,days:[1,3,5],from:'19:00',to:'21:00',total:12,freeze:3,price:20000},
-  {id:'g4',name:'Индивидуально',solo:true,days:[],from:'',to:'',total:12,freeze:7,price:60000}];
+  {id:'g1',coach:'c1',name:'Дети 1',solo:false,days:[1,3,5],from:'09:00',to:'10:30',total:12,freeze:3,price:15000},
+  {id:'g2',coach:'c2',name:'Дети 2',solo:false,days:[2,4,6],from:'09:00',to:'10:30',total:12,freeze:3,price:15000},
+  {id:'g3',coach:'c1',name:'Вечер',solo:false,days:[1,3,5],from:'19:00',to:'21:00',total:12,freeze:3,price:20000},
+  {id:'g4',coach:'c1',name:'Индивидуально',solo:true,days:[],from:'',to:'',total:12,freeze:7,price:60000}];
 // full – полный доступ: деньги, абонементы, настройки
 const coach0=()=>[
   {id:'c1',name:'Айдос Тренеров',phone:'+7 700 000 01 01',info:'',days:[1,3,5],full:true,off:false},
@@ -188,6 +188,11 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(db));return true}cat
 /* ---------- правила ---------- */
 const coach=id=>db.coaches.find(c=>c.id===id);
 const team=()=>db.coaches.filter(c=>!c.off);
+const lead=p=>coach(p?.coach)?.name||'';
+const mine=id=>db.plans.filter(p=>p.coach===id);
+// тренер без полного доступа начинает со своих групп
+const home=()=>!isMain()&&mine(db.me).length?'~':'@';
+const auto=g=>g==='@'||g==='~';
 const isMain=()=>!!coach(db.me)?.full;
 const planOf=s=>db.plans.find(p=>p.id===s.plan);
 const plans=()=>[...db.plans].sort((a,b)=>a.solo-b.solo||(a.from||'99').localeCompare(b.from||'99')||a.name.localeCompare(b.name,'ru'));
@@ -269,12 +274,12 @@ const chip=(act,v,cur,txt)=>`<button class="chip" data-a="${act}" data-v="${esc(
 const search='<input id="q" type="search" placeholder="Имя или телефон" aria-label="Поиск ученика" autocomplete="off">';
 const stLine=id=>{const[k,t]=status(id);return`<span class="st ${k}">${esc(t)}</span>`};
 
-// '@' – кто занимается в этот день по расписанию (и кто уже отмечен), '' – все
-const here=s=>!grp||(grp==='@'?isLesson(s,day)||db.visits.some(v=>v.sid===s.id&&v.date===day):s.plan===grp);
+// '@' – кто занимается в этот день по расписанию (и кто уже отмечен), '~' – то же, но только свои группы, '' – все
+const here=s=>!grp||(auto(grp)?(grp==='@'||planOf(s)?.coach===db.me)&&(isLesson(s,day)||db.visits.some(v=>v.sid===s.id&&v.date===day)):s.plan===grp);
 function markList(){
   const c=shutOn(day);if(c)return`<div class="empty"><b>Зал закрыт${c.why?': '+esc(c.why):''}</b><br>Занятия перенесены в конец абонементов.</div>`;
   const l=people().filter(s=>here(s)&&match(s));
-  if(!l.length&&grp==='@'&&!q)return`<div class="empty">${!people().length?'Учеников пока нет. Добавьте их в разделе «Ученики».':D(day).getDay()?'По расписанию в этот день никого. Если кто-то пришёл, нажмите «Все».':'Воскресенье, в зале выходной. Если кто-то пришёл, нажмите «Все».'}</div>`;
+  if(!l.length&&auto(grp)&&!q)return`<div class="empty">${!people().length?'Учеников пока нет. Добавьте их в разделе «Ученики».':D(day).getDay()?(grp==='~'?'У ваших групп в этот день занятий нет.':'По расписанию в этот день никого.')+' Если кто-то пришёл, нажмите «Все».':'Воскресенье, в зале выходной. Если кто-то пришёл, нажмите «Все».'}</div>`;
   return l.length?l.map(s=>{const on=db.visits.some(v=>v.sid===s.id&&v.date===day);
     return`<button class="row" data-a="visit" data-v="${s.id}" aria-pressed="${on}"><span class="m"><span class="nm">${esc(s.name)}</span>${stLine(s.id)}${pips(s.id)}</span><span class="ck"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></button>`}).join('')
     :'<div class="empty">'+(db.students.some(s=>!s.off)?'Никого не нашли. Проверьте группу и поиск.':'Учеников пока нет. Добавьте их в разделе «Ученики».')+'</div>';
@@ -288,9 +293,9 @@ const V={
 mark(){
   const d=D(day),wd=d.toLocaleDateString('ru-RU',{weekday:'long'}),l=shutOn(day)?[]:people().filter(here);
   const c=l.filter(s=>db.visits.some(v=>v.sid===s.id&&v.date===day)).length;
-  return`<div class="top"><div><h1 style="font-size:22px">${day===today()?'Сегодня':wd[0].toUpperCase()+wd.slice(1)}, ${d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})}</h1><p class="sub">${grp&&grp!=='@'?esc(hours(db.plans.find(p=>p.id===grp)))+' · пришли':'Пришли'} ${c} из ${l.length}</p>${shutOn(day)?'':(w=>w.length?`<p class="sub">Работает: ${esc(w.map(c=>c.name).join(', '))}</p>`:'')(team().filter(c=>c.days.includes(d.getDay())))}</div>
+  return`<div class="top"><div><h1 style="font-size:22px">${day===today()?'Сегодня':wd[0].toUpperCase()+wd.slice(1)}, ${d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})}</h1><p class="sub">${grp&&!auto(grp)?esc([lead(db.plans.find(p=>p.id===grp)),hours(db.plans.find(p=>p.id===grp))].filter(Boolean).join(' · '))+' · пришли':'Пришли'} ${c} из ${l.length}</p>${shutOn(day)?'':(w=>w.length?`<p class="sub">Работает: ${esc(w.map(c=>c.name).join(', '))}</p>`:'')(team().filter(c=>c.days.includes(d.getDay())))}</div>
   <div class="nav"><button class="sq" data-a="day" data-v="-1" aria-label="Предыдущий день">‹</button><button class="sq" data-a="day" data-v="1" aria-label="Следующий день" ${day>=today()?'disabled':''}>›</button></div></div>
-  <div class="chips">${chip('grp','@',grp,'По расписанию')}${chip('grp','',grp,'Все')}${plans().map(p=>chip('grp',p.id,grp,p.name)).join('')}</div>${search}<div class="list" id="list">${markList()}</div>`},
+  <div class="chips">${mine(db.me).length?chip('grp','~',grp,'Мои группы'):''}${chip('grp','@',grp,'По расписанию')}${chip('grp','',grp,'Все')}${plans().map(p=>chip('grp',p.id,grp,p.name)).join('')}</div>${search}<div class="list" id="list">${markList()}</div>`},
 stu(){
   return`<div class="top"><div><h1>Ученики</h1><p class="sub">Всего ${people().length}</p></div>${isMain()?'<button class="mini" data-a="edit" data-v="">Добавить</button>':''}</div>
   <div class="chips">${Object.entries(FL).map(([k,[t,f]])=>chip('flt',k,flt,t+' '+people().filter(s=>f(s.id)).length)).join('')}</div>${search}<div class="list" id="list">${stuList()}</div>`},
@@ -311,7 +316,7 @@ more(){
   <p class="note">${isMain()?'У этого тренера полный доступ.':'Этот тренер отмечает посещения и видит учеников. Деньги, абонементы и настройки ему закрыты.'} В прототипе переключаться может любой, в рабочей версии у каждого тренера будет свой вход по паролю.</p></div>
   ${isMain()?`<h2>Тренеры</h2><div class="list" style="margin-top:0">${team().map(c=>`<button class="row" data-a="coach" data-v="${esc(c.id)}"><span class="m"><span class="nm">${esc(c.name)}</span><span class="st">${esc([c.days.length?c.days.map(d=>WD[d]).join(', '):'дни не указаны',c.phone].filter(Boolean).join(' · '))}</span></span>${c.full?'<span class="st">Полный доступ</span>':''}</button>`).join('')}</div>
   <button class="btn" data-a="coach" data-v="">Добавить тренера</button>`:''}
-  ${isMain()?`<h2>Группы и условия</h2><div class="list" style="margin-top:0">${plans().map(p=>`<button class="row" data-a="plan" data-v="${esc(p.id)}"><span class="m"><span class="nm">${esc(p.name)}</span><span class="st">${esc([hours(p),zan(p.total),'заморозка '+dn(p.freeze)].join(' · '))}</span></span><span class="amt">${money(p.price)}</span></button>`).join('')||'<div class="empty">Групп пока нет</div>'}</div>
+  ${isMain()?`<h2>Группы и условия</h2><div class="list" style="margin-top:0">${plans().map(p=>`<button class="row" data-a="plan" data-v="${esc(p.id)}"><span class="m"><span class="nm">${esc(p.name)}</span><span class="st">${esc([lead(p)||'тренер не назначен',hours(p),zan(p.total),'заморозка '+dn(p.freeze)].join(' · '))}</span></span><span class="amt">${money(p.price)}</span></button>`).join('')||'<div class="empty">Групп пока нет</div>'}</div>
   <div class="two"><button class="btn" data-a="plan" data-v="new">Добавить группу</button><button class="btn g" data-a="plan" data-v="solo">Добавить индивидуальные</button></div>
   <h2>Когда зал закрыт</h2><div class="list" style="margin-top:0"><div class="row"><span class="m"><span class="nm">Воскресенье</span><span class="st">Выходной каждую неделю</span></span></div>
   ${db.closed.filter(c=>c.to>=add(today(),-60)).map(c=>`<div class="row"><span class="m"><span class="nm">${fd(c.from)}${c.to>c.from?' – '+fd(c.to):''}</span>${c.why?`<span class="st">${esc(c.why)}</span>`:''}</span><button class="mini" data-a="openGym" data-v="${c.id}">Отменить</button></div>`).join('')}</div>
@@ -399,7 +404,7 @@ function card(id){
   <div class="two">${s.phone?`<a class="btn g" href="tel:${esc(s.phone.replace(/[^\d+]/g,''))}">Позвонить</a>`:''}${m&&wa(s)?`<a class="btn g" target="_blank" rel="noopener" href="${esc(wa(s))}">WhatsApp</a>`:''}</div>
   <h2>Посещения</h2><div class="box" id="cal" style="margin-top:0">${calHtml(id)}</div>
   ${m?`${subsOf(id).length?`<h2>Абонементы</h2><div class="list">${subsOf(id).reverse().map(u=>`<div class="row"><span class="m"><span>${fd(u.start)} – ${fd(end(u))}</span><span class="st ${u.paid?'':'debt'}">${u.paid?'Оплачен '+fd(u.paid)+', '+esc(u.method):'Не оплачен'} · ${money(u.price)}</span></span><button class="mini" data-a="delSub" data-v="${u.id}">Удалить</button></div>`).join('')}</div>`:''}
-  <div class="two"><button class="btn g" data-a="edit" data-v="${id}">Изменить данные</button><button class="btn r" data-a="off" data-v="${id}">Убрать из списка</button></div>`:''}`,[planOf(s)?.name,planOf(s)&&!planOf(s).solo&&hours(planOf(s)),s.phone].filter(Boolean).join(' · '));
+  <div class="two"><button class="btn g" data-a="edit" data-v="${id}">Изменить данные</button><button class="btn r" data-a="off" data-v="${id}">Убрать из списка</button></div>`:''}`,[planOf(s)?.name,lead(planOf(s))&&'тренер '+lead(planOf(s)),planOf(s)&&!planOf(s).solo&&hours(planOf(s)),s.phone].filter(Boolean).join(' · '));
 }
 const err=m=>{$(dlg.open?'#dlg .err':'#err').textContent=m};
 const methods='<label class="f">Как оплатили<select id="fM"><option>Наличные</option><option>Перевод</option><option>Карта</option></select></label>';
@@ -408,7 +413,7 @@ const A={
 tab(v){tab=v;q='';render();scrollTo(0,0)},
 day(v){const d=add(day,+v);if(d<=today())day=d;render()},
 grp(v){grp=v;render()},flt(v){flt=v;render()},
-me(v){db.me=v;save();render()},
+me(v){db.me=v;grp=home();save();render()},
 mon(v){const d=D(month+'-01');d.setMonth(d.getMonth()+ +v);month=iso(d).slice(0,7);render()},
 close(){dlg.close()},yes(){const f=dlg._yes;dlg._yes=null;dlg.close();f&&f()},
 visit(id){
@@ -481,6 +486,7 @@ coach(id){const c=coach(id)||{id:'',name:'',phone:'',info:'',days:[],full:false}
   <label class="f">Номер телефона<input id="kP" type="tel" value="${esc(c.phone)}" autocomplete="off"></label>
   <label class="f">Личные данные<textarea id="kI" rows="3" placeholder="Дата рождения, адрес, разряд">${esc(c.info)}</textarea></label>
   ${wdsHtml('В какие дни работает',c.days)}
+  ${id?`<p class="note">Группы: ${esc(mine(id).map(p=>p.name).join(', ')||'пока нет')}. Закрепить можно в карточке группы.</p>`:''}
   <label class="c"><input id="kF" type="checkbox" ${c.full?'checked':''} ${self?'disabled':''}>Полный доступ: деньги, абонементы и настройки</label>
   ${self?'<p class="note">Вы работаете под этим тренером, поэтому убрать доступ или удалить его нельзя.</p>':''}
   <p class="err" role="alert"></p><button class="btn" data-a="saveCoach" data-v="${esc(id)}">Сохранить</button>
@@ -493,7 +499,7 @@ saveCoach(id){const old=coach(id),name=$('#kN').value.trim(),phone=$('#kP').valu
   const v={name,phone,info:$('#kI').value.trim(),days,full:id===db.me||$('#kF').checked};
   if(old)Object.assign(old,v);else db.coaches.push({id:uid(),...v,off:false});
   if(!save())return;dlg.close();render();toast('Сохранено: '+name)},
-delCoach(id){if(id===db.me)return;ask('Удалить тренера?',coach(id).name+' больше не будет в списке. Его прошлые отметки останутся.','Удалить тренера',()=>{coach(id).off=true;save();render()})},
+delCoach(id){if(id===db.me)return;if(mine(id).length)return err('За тренером закреплены группы: '+mine(id).map(p=>p.name).join(', ')+'. Сначала передайте их другому.');ask('Удалить тренера?',coach(id).name+' больше не будет в списке. Его прошлые отметки останутся.','Удалить тренера',()=>{coach(id).off=true;save();render()})},
 wd(v){const b=$(`#pD [data-v="${v}"]`);b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true')},
 unfreeze(id){const s=db.subs.find(x=>x.id===id),t=today(),f=s.freezes.find(f=>t<add(f.from,f.days));
   f.days=Math.max(0,diff(f.from,t));s.freezes=s.freezes.filter(x=>x.days>0);save();render();card(s.sid);toast('Абонемент действует до '+fd(end(s)))},
@@ -502,17 +508,19 @@ off(id){ask('Убрать из списка?',stu(id).name+' больше не �
 plan(id){
   const p=db.plans.find(x=>x.id===id)||{id:'',name:id==='solo'?'Индивидуально':'',solo:id==='solo',from:'',to:'',total:12,freeze:id==='solo'?7:3,price:''};
   sheet(p.id?p.name:p.solo?'Индивидуальные занятия':'Новая группа',`<label class="f">Наименование<input id="pN" value="${esc(p.name)}" placeholder="${p.solo?'Индивидуально':'Например, Дети 1'}" autocomplete="off"></label>
+  <label class="f">Тренер<select id="pC">${coach(p.coach)&&!coach(p.coach).off?'':'<option value="">Выберите тренера</option>'}${team().map(c=>`<option value="${esc(c.id)}" ${c.id===p.coach?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
   ${p.solo?'':wdsHtml('Дни занятий',p.days)}
   <label class="f">Занятий в абонементе<input id="pT" type="number" inputmode="numeric" min="1" max="31" value="${p.total}"></label>
   <label class="f">Дней заморозки<input id="pF" type="number" inputmode="numeric" min="0" max="31" value="${p.freeze}"></label>
   <label class="f">Цена, ₸<input id="pP" type="number" inputmode="numeric" min="0" value="${p.price}"></label>
   ${p.solo?'<p class="note">Дни и время у индивидуальных занятий не указываются.</p>':`<div class="two"><label class="f">Время с<input id="pA" type="time" value="${p.from}"></label><label class="f">до<input id="pB" type="time" value="${p.to}"></label></div>`}
   <p class="err" role="alert"></p><button class="btn" data-a="savePlan" data-v="${esc(p.id||id)}">Сохранить</button>
-  ${p.id?`<p class="note">Дни и время меняются сразу. Цена, занятия и заморозка: только в новых абонементах.</p><button class="btn r" data-a="delPlan" data-v="${esc(p.id)}">Удалить</button>`:''}`)},
+  ${p.id?`<p class="note">Тренер, дни и время меняются сразу. Цена, занятия и заморозка: только в новых абонементах.</p><button class="btn r" data-a="delPlan" data-v="${esc(p.id)}">Удалить</button>`:''}`)},
 savePlan(id){
   const old=db.plans.find(x=>x.id===id),solo=old?old.solo:id==='solo',name=$('#pN').value.trim(),n=+$('#pT').value,f=+$('#pF').value,c=+$('#pP').value,from=solo?'':$('#pA').value,to=solo?'':$('#pB').value,days=solo?[]:wdsGet();
   if(!name)return err('Введите наименование');
   if(db.plans.some(p=>p!==old&&p.name.toLowerCase()===name.toLowerCase()))return err('Такое наименование уже есть');
+  const cid=$('#pC').value;if(!cid)return err('Выберите тренера');
   if(!solo&&!days.length)return err('Выберите дни занятий');
   if(!Number.isInteger(n)||n<1||n>31)return err('Занятий должно быть от 1 до 31');
   if($('#pF').value===''||!Number.isInteger(f)||f<0||f>31)return err('Дней заморозки должно быть от 0 до 31');
@@ -520,9 +528,11 @@ savePlan(id){
   if(!solo&&(!from||!to))return err('Укажите время начала и конца');
   if(!solo&&from>=to)return err('Конец должен быть позже начала');
   if(old?.days?.length&&old.days.join()!==days.join())(old.dh??=[]).push({days:old.days,until:today()});
-  const v={name,solo,days,from,to,total:n,freeze:f,price:c};
+  const v={name,coach:cid,solo,days,from,to,total:n,freeze:f,price:c};
   if(old)Object.assign(old,v);else db.plans.push({id:uid(),...v});
-  if(!save())return;dlg.close();render();toast('Сохранено: '+name)},
+  if(!save())return;dlg.close();render();
+  const who=coach(cid),off=who.days.length?days.filter(d=>!who.days.includes(d)):[];
+  toast(off.length?`Сохранено. Но ${who.name} не работает: ${off.map(d=>WD[d]).join(', ')}`:'Сохранено: '+name)},
 delPlan(id){
   const p=db.plans.find(x=>x.id===id),n=people().filter(s=>s.plan===id).length;
   if(n)return err(`Здесь ${plural(n,'ученик','ученика','учеников')}. Сначала переведите их в другую группу.`);
@@ -549,7 +559,7 @@ document.addEventListener('change',async e=>{if(e.target.id!=='file'||!e.target.
     ask('Восстановить копию?','Текущие данные на этом устройстве заменятся данными из файла.','Восстановить',()=>{db=migrate(x);grp='@';db.me=(team().find(c=>c.full)||team()[0]).id;save();render();toast('Данные восстановлены')})}
   catch(_){toast('Этот файл не подходит: нужна копия, скачанная отсюда')}e.target.value=''});
 let seen=today();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&today()!==seen){if(day===seen)day=today();seen=today();if(!dlg.open)render()}});
-render();
+grp=home();render();
 </script>
 </body>
 </html>
