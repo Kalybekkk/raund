@@ -121,20 +121,20 @@ const zan=n=>plural(n,'занятие','занятия','занятий');
 const dn=n=>plural(n,'день','дня','дней');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-const money=n=>Number(n).toLocaleString('ru-RU')+' ₸';
+const money=n=>Number(n).toLocaleString('ru-RU')+' сом';
 
 /* ---------- данные ---------- */
 const KEY='raund-v1';
 // у каждой группы свои условия; solo – индивидуальные занятия, без времени
 const plan0=()=>[
-  {id:'g1',coach:'c1',name:'Дети 1',solo:false,days:[1,3,5],from:'09:00',to:'10:30',total:12,freeze:3,price:15000},
-  {id:'g2',coach:'c2',name:'Дети 2',solo:false,days:[2,4,6],from:'09:00',to:'10:30',total:12,freeze:3,price:15000},
-  {id:'g3',coach:'c1',name:'Вечер',solo:false,days:[1,3,5],from:'19:00',to:'21:00',total:12,freeze:3,price:20000},
-  {id:'g4',coach:'c1',name:'Индивидуально',solo:true,days:[],from:'',to:'',total:12,freeze:7,price:60000}];
+  {id:'g1',coach:'c1',name:'Дети 1',solo:false,days:[1,3,5],from:'09:00',to:'10:30',total:12,freeze:3,price:3000},
+  {id:'g2',coach:'c2',name:'Дети 2',solo:false,days:[2,4,6],from:'09:00',to:'10:30',total:12,freeze:3,price:3000},
+  {id:'g3',coach:'c1',name:'Вечер',solo:false,days:[1,3,5],from:'19:00',to:'21:00',total:12,freeze:3,price:3500},
+  {id:'g4',coach:'c1',name:'Индивидуально',solo:true,days:[],from:'',to:'',total:12,freeze:7,price:10000}];
 // full – полный доступ: деньги, абонементы, настройки
 const coach0=()=>[
-  {id:'c1',name:'Айдос Тренеров',phone:'+7 700 000 01 01',info:'',days:[1,3,5],full:true,off:false},
-  {id:'c2',name:'Рустам Наставников',phone:'+7 700 000 01 02',info:'',days:[2,4,6],full:false,off:false}];
+  {id:'c1',name:'Айдос Тренеров',phone:'+996 000 000 101',info:'',days:[1,3,5],full:true,off:false},
+  {id:'c2',name:'Рустам Наставников',phone:'+996 000 000 102',info:'',days:[2,4,6],full:false,off:false}];
 const blank=()=>({me:'c1',coaches:coach0(),plans:[],students:[],subs:[],visits:[],closed:[]});
 // данные первой версии: общие условия и группы строкой
 function migrate(x){
@@ -146,6 +146,8 @@ function migrate(x){
     delete x.set;delete x.groups;
   }
   x.closed??=[];
+  // номера из первых примеров были с чужим кодом страны
+  for(const s of[...x.students,...(x.coaches||[])])s.phone=(s.phone||'').replace(/^\+7 700 000 0([01]) (\d\d)$/,'+996 000 000 $1$2');
   // раньше было две постоянные роли, теперь список тренеров
   if(!Array.isArray(x.coaches)){
     const n=['Главный тренер','Второй тренер'];
@@ -166,7 +168,7 @@ function demo(){
    ['Сергей Пробников',2,8,4,1],['Бекзат Условный',2,17,6,0],['Асель Тестова',3,19,7,1],['Максим Условнов',3,5,2,1]
   ].forEach(([name,g,ago,n,paid,x],i)=>{
     const sid='s'+i,pl=db.plans[g];
-    db.students.push({id:sid,name,phone:'+7 700 000 00 '+String(i+1).padStart(2,'0'),plan:pl.id,off:false});
+    db.students.push({id:sid,name,phone:'+996 000 000 '+String(i+1).padStart(3,'0'),plan:pl.id,off:false});
     if(x==='new')return;
     const mk=(id,start,cnt,span,pd)=>{
       db.subs.push({id,sid,start,baseEnd:monthEnd(start),total:pl.total,freezeMax:pl.freeze,price:pl.price,paid:pd,method:i%2?'Перевод':'Наличные',freezes:[]});
@@ -335,7 +337,7 @@ function render(){
 }
 let tt;function toast(m){const e=$('#toast');e.textContent=m;if(dlg.open)dlg.append(e);else document.body.append(e);e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),3200)}
 function wa(s){
-  let p=s.phone.replace(/\D/g,'');if(p.length===11&&p[0]==='8')p='7'+p.slice(1);if(p.length===10)p='7'+p;if(p.length<11)return'';
+  let p=s.phone.replace(/\D/g,'');if(p.length===11&&p[0]==='8')p='7'+p.slice(1);if(p.length===10&&p[0]==='0')p='996'+p.slice(1);if(p.length===9)p='996'+p;if(p.length<11)return'';
   const name=s.name.split(' ')[0];
   const txt=owes(s.id)?`Здравствуйте! Напоминаем об оплате абонемента на тренировки по боксу (${name}).`:`Здравствуйте! Абонемент на тренировки по боксу (${name}) скоро закончится. Будем рады продолжить!`;
   return`https://wa.me/${p}?text=${encodeURIComponent(txt)}`;
@@ -433,14 +435,14 @@ open(id){card(id)},
 calDay(v){const[id,d]=v.split('|');calD=calD===d?'':d;$('#cal').innerHTML=calHtml(id);$(`#cal [data-v="${v}"]`)?.focus({preventScroll:true})},
 calMon(v){const[id,n]=v.split('|'),d=D(calM+'-01');d.setMonth(d.getMonth()+ +n);calM=iso(d).slice(0,7);calD='';$('#cal').innerHTML=calHtml(id);$(`#cal [data-v="${v}"]`)?.focus({preventScroll:true})},
 edit(id){if(!db.plans.length)return toast('Сначала добавьте группу в разделе «Ещё»');const s=stu(id)||{name:'',phone:'',plan:planOf({plan:grp})?.id||plans()[0]?.id};
-  sheet(id?'Данные ученика':'Новый ученик',`<label class="f">ФИО<input id="fN" value="${esc(s.name)}" autocomplete="off"></label><label class="f">Телефон<input id="fP" type="tel" value="${esc(s.phone)}" autocomplete="off"></label><label class="f">Группа<select id="fG">${planOpts(s.plan)}</select></label><p class="err" role="alert"></p><button class="btn" data-a="saveStu" data-v="${esc(id)}">Сохранить</button>`)},
+  sheet(id?'Данные ученика':'Новый ученик',`<label class="f">ФИО<input id="fN" value="${esc(s.name)}" autocomplete="off"></label><label class="f">Телефон<input id="fP" type="tel" placeholder="+996 700 000 000" value="${esc(s.phone)}" autocomplete="off"></label><label class="f">Группа<select id="fG">${planOpts(s.plan)}</select></label><p class="err" role="alert"></p><button class="btn" data-a="saveStu" data-v="${esc(id)}">Сохранить</button>`)},
 saveStu(id){const name=$('#fN').value.trim(),phone=$('#fP').value.trim();
-  if(!name)return err('Введите имя ученика');if(phone&&phone.replace(/\D/g,'').length<10)return err('В телефоне не хватает цифр');
+  if(!name)return err('Введите имя ученика');if(phone&&phone.replace(/\D/g,'').length<9)return err('В телефоне не хватает цифр');
   let s=stu(id);if(!s){s={id:uid(),off:false};db.students.push(s)}
   const np=$('#fG').value;if(s.plan&&s.plan!==np)(s.hist??=[]).push({plan:s.plan,until:today()});
   Object.assign(s,{name,phone,plan:np});save();render();card(s.id)},
 newSub(id){const p=planOf(stu(id));if(!p)return toast('Сначала выберите ученику группу');const a=activeAt(id,today()),n=subsOf(id).pop(),lo=loose(id).length,st=n&&(a||n.start>today())&&left(n)>0?add(end(n),1):today();
-  sheet('Новый абонемент',`<label class="f">Начало<input id="fS" type="date" value="${st}"></label><label class="f">Цена, ₸<input id="fPr" type="number" inputmode="numeric" min="0" value="${p.price}"></label>${methods}
+  sheet('Новый абонемент',`<label class="f">Начало<input id="fS" type="date" value="${st}"></label><label class="f">Цена, сом<input id="fPr" type="number" inputmode="numeric" min="0" value="${p.price}"></label>${methods}
   <label class="c"><input id="fPaid" type="checkbox" checked>Уже оплачен</label>${lo?`<label class="c"><input id="fLo" type="checkbox" checked>Зачесть ${zan(lo)}, проведённые без абонемента</label>`:''}
   <p class="note">${zan(p.total)} на месяц, заморозка ${dn(p.freeze)}.</p><p class="err" role="alert"></p><button class="btn" data-a="saveSub" data-v="${id}">Создать абонемент</button>`,stu(id).name+' · '+p.name)},
 saveSub(id){const p=planOf(stu(id)),start=$('#fS').value,price=Number($('#fPr').value);
@@ -483,7 +485,7 @@ openGym(id){const c=db.closed.find(x=>x.id===id);ask('Отменить закр�
 wdSet(v){document.querySelectorAll('#pD button').forEach(b=>b.setAttribute('aria-pressed',v.split(',').includes(b.dataset.v)))},
 coach(id){const c=coach(id)||{id:'',name:'',phone:'',info:'',days:[],full:false},self=!!id&&id===db.me;
   sheet(id?c.name:'Новый тренер',`<label class="f">ФИО<input id="kN" value="${esc(c.name)}" autocomplete="off"></label>
-  <label class="f">Номер телефона<input id="kP" type="tel" value="${esc(c.phone)}" autocomplete="off"></label>
+  <label class="f">Номер телефона<input id="kP" type="tel" placeholder="+996 700 000 000" value="${esc(c.phone)}" autocomplete="off"></label>
   <label class="f">Личные данные<textarea id="kI" rows="3" placeholder="Дата рождения, адрес, разряд">${esc(c.info)}</textarea></label>
   ${wdsHtml('В какие дни работает',c.days)}
   ${id?`<p class="note">Группы: ${esc(mine(id).map(p=>p.name).join(', ')||'пока нет')}. Закрепить можно в карточке группы.</p>`:''}
@@ -494,7 +496,7 @@ coach(id){const c=coach(id)||{id:'',name:'',phone:'',info:'',days:[],full:false}
 saveCoach(id){const old=coach(id),name=$('#kN').value.trim(),phone=$('#kP').value.trim(),days=wdsGet();
   if(!name)return err('Введите ФИО тренера');
   if(team().some(c=>c!==old&&c.name.toLowerCase()===name.toLowerCase()))return err('Такой тренер уже есть');
-  if(phone.replace(/\D/g,'').length<10)return err(phone?'В телефоне не хватает цифр':'Введите номер телефона');
+  if(phone.replace(/\D/g,'').length<9)return err(phone?'В телефоне не хватает цифр':'Введите номер телефона');
   if(!days.length)return err('Выберите рабочие дни');
   const v={name,phone,info:$('#kI').value.trim(),days,full:id===db.me||$('#kF').checked};
   if(old)Object.assign(old,v);else db.coaches.push({id:uid(),...v,off:false});
@@ -512,7 +514,7 @@ plan(id){
   ${p.solo?'':wdsHtml('Дни занятий',p.days)+'<p class="note" id="pH" role="status">Дни подставятся из графика тренера.</p>'}
   <label class="f">Занятий в абонементе<input id="pT" type="number" inputmode="numeric" min="1" max="31" value="${p.total}"></label>
   <label class="f">Дней заморозки<input id="pF" type="number" inputmode="numeric" min="0" max="31" value="${p.freeze}"></label>
-  <label class="f">Цена, ₸<input id="pP" type="number" inputmode="numeric" min="0" value="${p.price}"></label>
+  <label class="f">Цена, сом<input id="pP" type="number" inputmode="numeric" min="0" value="${p.price}"></label>
   ${p.solo?'<p class="note">Дни и время у индивидуальных занятий не указываются.</p>':`<div class="two"><label class="f">Время с<input id="pA" type="time" value="${p.from}"></label><label class="f">до<input id="pB" type="time" value="${p.to}"></label></div>`}
   <p class="err" role="alert"></p><button class="btn" data-a="savePlan" data-v="${esc(p.id||id)}">Сохранить</button>
   ${p.id?`<p class="note">Тренер, дни и время меняются сразу. Цена, занятия и заморозка: только в новых абонементах.</p><button class="btn r" data-a="delPlan" data-v="${esc(p.id)}">Удалить</button>`:''}`)},
@@ -537,7 +539,7 @@ delPlan(id){
   const p=db.plans.find(x=>x.id===id),n=people().filter(s=>s.plan===id).length;
   if(n)return err(`Здесь ${plural(n,'ученик','ученика','учеников')}. Сначала переведите их в другую группу.`);
   ask('Удалить «'+p.name+'»?','Условия этой группы исчезнут из списка. Прошлые оплаты останутся.','Удалить',()=>{db.plans=db.plans.filter(x=>x.id!==id);if(grp===id)grp='@';save();render()})},
-import(){if(!db.plans.length)return toast('Сначала добавьте группу');sheet('Ученики из таблицы',`<p class="note" style="margin-top:0">Выделите в таблице столбцы с ФИО и телефоном, скопируйте и вставьте сюда.</p><label class="f">Список<textarea id="fT" rows="7" placeholder="Иванов Иван   8 700 000 00 00"></textarea></label><label class="f">Группа<select id="fG">${planOpts()}</select></label><p class="err" role="alert"></p><button class="btn" data-a="saveImport">Добавить учеников</button>`)},
+import(){if(!db.plans.length)return toast('Сначала добавьте группу');sheet('Ученики из таблицы',`<p class="note" style="margin-top:0">Выделите в таблице столбцы с ФИО и телефоном, скопируйте и вставьте сюда.</p><label class="f">Список<textarea id="fT" rows="7" placeholder="Иванов Иван   0700 000 000"></textarea></label><label class="f">Группа<select id="fG">${planOpts()}</select></label><p class="err" role="alert"></p><button class="btn" data-a="saveImport">Добавить учеников</button>`)},
 saveImport(){const l=parse($('#fT').value),plan=$('#fG').value;if(!l.length)return err('Не нашли ни одного имени');
   const key=s=>s.name.toLowerCase()+s.phone.replace(/\D/g,'').slice(-10),have=new Set(people().map(key));let n=0;
   for(const x of l)if(!have.has(key(x))){have.add(key(x));db.students.push({id:uid(),...x,plan,off:false});n++}
@@ -548,7 +550,7 @@ refill(){ask('Заполнить примером?','Все ученики, по
 wipe(){ask('Стереть всё, кроме тренеров?','Группы, ученики, посещения и оплаты будут удалены с этого устройства, тренеры останутся. Вернуть их можно только из скачанной копии.','Стереть всё',()=>{const{coaches,me}=db;db={...blank(),coaches:coaches.filter(c=>!c.off),me};grp='@';save();tab='more';flt='all';q='';render();scrollTo(0,0);toast('Готово, остались только тренеры')})}
 };
 function parse(t){return t.split(/\r?\n/).map(r=>{
-  const m=r.match(/\+?\d[\d ()\-]{8,}\d/),phone=m?m[0].trim():'';
+  const m=r.match(/\+?\d[\d ()\-]{7,}\d/),phone=m?m[0].trim():'';
   const name=(m?r.replace(m[0],'\t'):r).split(/[\t;,]/).map(x=>x.replace(/^\s*\d+[.)]?\s+/,'').trim()).find(x=>/\p{L}/u.test(x))||'';
   return{name,phone}}).filter(x=>x.name&&!/^(фио|имя|ф\.и\.о)/i.test(x.name))}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');
