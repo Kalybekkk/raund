@@ -71,6 +71,17 @@ label.c{display:flex;gap:12px;align-items:center;margin-top:14px;min-height:44px
 label.c input{width:24px;height:24px;min-height:0;flex:none;accent-color:var(--blue)}
 .err{color:var(--red);font-weight:600;margin:12px 0 0}
 .err:empty{display:none}
+#cal .top{margin-bottom:8px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.grid>*{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:10px;font-variant-numeric:tabular-nums}
+.grid .wd{font-size:13px;color:var(--mute);padding:4px 0}
+.d{min-height:46px;line-height:1.1}
+.d small{font-size:12px;font-weight:700;line-height:1}
+.d.now{box-shadow:inset 0 0 0 2px var(--ink)}
+.d[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:1px}
+.came{background:#18794a;color:#fff}.miss{background:#f8d3d6;color:#97131f}.cold{background:#bfe6ef;color:#07495a}
+.leg{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:14px;font-size:14px}
+.leg span{display:flex;align-items:center;gap:7px}.leg i{width:16px;height:16px;border-radius:5px}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));max-width:528px;margin:auto;background:var(--ink);color:#fff;border-radius:12px;padding:13px 16px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 #toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
@@ -124,7 +135,7 @@ function demo(){
   const db=blank(),t=today();
   // имя, группа, дней с начала абонемента, занятий, оплачен, особенность
   [['Арман Тестов',1,12,5,1],['Данияр Примеров',1,27,10,1],['Тимур Образцов',0,9,4,1],['Алия Пробная',0,20,9,0],
-   ['Руслан Макетов',1,36,11,1],['Ерлан Демидов',1,15,7,1,'freeze'],['Санжар Учебный',0,6,3,1],['Мадина Примерная',0,24,12,1],
+   ['Руслан Макетов',1,36,11,1],['Ерлан Демидов',1,15,7,1,'freeze'],['Санжар Учебный',0,6,3,1],['Мадина Примерная',0,28,12,1],
    ['Игорь Шаблонов',1,18,3,1,'gone'],['Амир Черновиков',0,3,2,0],['Нурлан Пробный',1,10,5,1],['Виктор Новичков',1,0,0,0,'new']
   ].forEach(([name,g,ago,n,paid,x],i)=>{
     const sid='s'+i,pl=db.plans[[0,5].includes(i)?0:[1,10].includes(i)?3:g?2:1];
@@ -132,7 +143,8 @@ function demo(){
     if(x==='new')return;
     const mk=(id,start,cnt,span,pd)=>{
       db.subs.push({id,sid,start,baseEnd:monthEnd(start),total:pl.total,freezeMax:pl.freeze,price:pl.price,paid:pd,method:i%2?'Перевод':'Наличные',freezes:[]});
-      for(let k=0;k<cnt;k++)db.visits.push({id:id+'v'+k,sid,date:add(start,Math.floor(k*span/cnt)),subId:id,by:k%3?'Главный тренер':'Второй тренер'});
+      const ds=Array.from({length:span},(_,k)=>add(start,k)).filter(d=>[1,3,5].includes(D(d).getDay())),c=Math.min(cnt,ds.length);
+      for(let k=0;k<c;k++)db.visits.push({id:id+'v'+k,sid,date:ds[Math.floor(k*ds.length/c)],subId:id,by:k%3?'Главный тренер':'Второй тренер'});
     };
     const start=add(t,-ago);
     mk('a'+i,start,n,x==='gone'?5:x==='freeze'?ago-2:Math.min(ago,28),paid?start:null);
@@ -157,6 +169,23 @@ const subsOf=id=>db.subs.filter(s=>s.sid===id).sort((a,b)=>a.start<b.start?-1:a.
 const frz=s=>s.freezes.reduce((n,f)=>n+f.days,0);
 const end=s=>add(s.baseEnd,frz(s));
 const used=s=>db.visits.filter(v=>v.subId===s.id).length;
+// группа ученика на дату: после перевода прошлые дни остаются за старой группой
+const planAt=(s,d)=>((s.hist||[]).find(h=>d<h.until)||s).plan;
+function calMarks(id){
+  const s=stu(id),t=today(),m={},held={};
+  for(const v of db.visits){const o=stu(v.sid);if(o)(held[planAt(o,v.date)]??=new Set()).add(v.date)}
+  // не пришёл: занятие у группы было, абонемент действовал, а отметки нет
+  for(const b of subsOf(id)){
+    const vs=db.visits.filter(v=>v.subId===b.id).map(v=>v.date);
+    for(let d=b.start,e=end(b);d<=e&&d<t;d=add(d,1)){
+      const p=db.plans.find(x=>x.id===planAt(s,d));
+      if(p&&!p.solo&&held[p.id]?.has(d)&&vs.filter(x=>x<d).length<b.total)m[d]={k:'miss'};
+    }
+    for(const f of b.freezes)for(let i=0;i<f.days;i++)m[add(f.from,i)]={k:'cold'};
+  }
+  for(const v of db.visits)if(v.sid===id)m[v.date]={k:'came',v};
+  return m;
+}
 const left=s=>s.total-used(s);
 const activeAt=(id,d)=>subsOf(id).find(s=>s.start<=d&&d<=end(s)&&left(s)>0);
 const freezeAt=(id,d)=>{for(const s of subsOf(id))for(const f of s.freezes)if(f.from<=d&&d<add(f.from,f.days))return{s,f}};
@@ -257,17 +286,33 @@ function sheet(title,body,sub=''){
 }
 dlg.addEventListener('close',()=>{if($('#toast').parentNode===dlg)document.body.append($('#toast'))});
 function ask(title,text,yes,fn){sheet(title,`<p>${esc(text)}</p><button class="btn r" data-a="yes">${esc(yes)}</button><button class="btn g" data-a="close">Отмена</button>`);dlg._yes=fn}
+const MK={came:['Пришёл','✓'],miss:['Не пришёл','✕'],cold:['Заморозка','❄\uFE0E']};
+let calM='',calD='';
+function calHtml(id){
+  const m=calMarks(id),keys=Object.keys(m).sort(),cur=today().slice(0,7),first=(keys[0]||cur).slice(0,7),last=[cur,(keys[keys.length-1]||cur).slice(0,7)].sort()[1];
+  const d1=D(calM+'-01'),n=new Date(d1.getFullYear(),d1.getMonth()+1,0).getDate(),pad=(d1.getDay()+6)%7,cnt={came:0,miss:0,cold:0};let g='';
+  for(let i=1;i<=n;i++){
+    const d=calM+'-'+String(i).padStart(2,'0'),x=m[d],now=d===today()?' now':'';
+    if(x){cnt[x.k]++;g+=`<button class="d ${x.k}${now}" data-a="calDay" data-v="${id}|${d}" aria-pressed="${d===calD}" aria-label="${fd(d)}: ${MK[x.k][0]}">${i}<small aria-hidden="true">${MK[x.k][1]}</small></button>`}
+    else g+=`<span class="d${now}">${i}</span>`;
+  }
+  const mt=d1.toLocaleDateString('ru-RU',{month:'long',year:'numeric'}).replace(' г.',''),x=m[calD];
+  const info=x?D(calD).toLocaleDateString('ru-RU',{day:'numeric',month:'long'})+': '+MK[x.k][0].toLowerCase()+(x.v?`, отметил ${x.v.by.toLowerCase()}`+(x.v.subId?'':x.v.single?' · разовое':' · без абонемента'):''):'Нажмите на цветной день, чтобы узнать подробности.';
+  return`<div class="top"><b>${mt[0].toUpperCase()+mt.slice(1)}</b><div class="nav"><button class="sq" data-a="calMon" data-v="${id}|-1" aria-label="Предыдущий месяц" ${calM<=first?'disabled':''}>‹</button><button class="sq" data-a="calMon" data-v="${id}|1" aria-label="Следующий месяц" ${calM>=last?'disabled':''}>›</button></div></div>
+  <div class="grid">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(w=>`<span class="wd">${w}</span>`).join('')}${'<span></span>'.repeat(pad)}${g}</div>
+  <div class="leg">${Object.entries(MK).map(([k,[n]])=>`<span><i class="${k}"></i>${n}: ${cnt[k]}</span>`).join('')}</div><p class="note" role="status">${esc(info)}</p>`;
+}
 function card(id){
+  calM=today().slice(0,7);calD='';
   const s=stu(id),b=shown(id),m=isMain(),t=today();if(!s)return;
   const fz=b&&b.freezes.find(f=>t<add(f.from,f.days)),canF=b&&t<=end(b)&&left(b)>0;
-  const vs=db.visits.filter(v=>v.sid===id).sort((x,y)=>x.date<y.date?1:-1).slice(0,12);
   sheet(s.name,`
   <div class="box" style="margin-top:0">${stLine(id)}${b?`${pips(id)}<p class="note">Использовано ${used(b)} из ${b.total}. Действует ${fd(b.start)} – ${fd(end(b))}.${frz(b)?` Продлён на ${dn(frz(b))} из-за заморозки.`:''}</p>`:''}</div>
   ${m?unpaid(id).map(u=>`<button class="btn" data-a="paid" data-v="${u.id}">Принять оплату ${money(u.price)}</button>`).join('')+
   `<button class="btn ${unpaid(id).length?'g':''}" data-a="newSub" data-v="${id}">Новый абонемент</button>
   ${fz?`<button class="btn g" data-a="unfreeze" data-v="${b.id}">${fz.from>t?'Отменить заморозку с '+fd(fz.from):'Снять заморозку'}</button>`:canF?(b.freezeMax-frz(b)>0?`<button class="btn g" data-a="freeze" data-v="${b.id}">Заморозить</button>`:'<p class="note">Заморозка в этом абонементе уже использована.</p>'):''}`:''}
   <div class="two">${s.phone?`<a class="btn g" href="tel:${esc(s.phone.replace(/[^\d+]/g,''))}">Позвонить</a>`:''}${m&&wa(s)?`<a class="btn g" target="_blank" rel="noopener" href="${esc(wa(s))}">WhatsApp</a>`:''}</div>
-  <h2>Последние посещения</h2><div class="list">${vs.map(v=>`<div class="row" style="min-height:0"><span class="m">${fd(v.date)}</span><span class="st">${v.subId?'':(v.single?'разовое · ':'без абонемента · ')}${esc(v.by)}</span></div>`).join('')||'<div class="empty">Ещё не приходил(а)</div>'}</div>
+  <h2>Посещения</h2><div class="box" id="cal" style="margin-top:0">${calHtml(id)}</div>
   ${m?`${subsOf(id).length?`<h2>Абонементы</h2><div class="list">${subsOf(id).reverse().map(u=>`<div class="row"><span class="m"><span>${fd(u.start)} – ${fd(end(u))}</span><span class="st ${u.paid?'':'debt'}">${u.paid?'Оплачен '+fd(u.paid)+', '+esc(u.method):'Не оплачен'} · ${money(u.price)}</span></span><button class="mini" data-a="delSub" data-v="${u.id}">Удалить</button></div>`).join('')}</div>`:''}
   <div class="two"><button class="btn g" data-a="edit" data-v="${id}">Изменить данные</button><button class="btn r" data-a="off" data-v="${id}">Убрать из списка</button></div>`:''}`,[planOf(s)?.name,planOf(s)?.from&&hours(planOf(s)),s.phone].filter(Boolean).join(' · '));
 }
@@ -294,12 +339,15 @@ visit(id){
   const y=scrollY;render();scrollTo(0,y);document.querySelector(`[data-a=visit][data-v="${id}"]`)?.focus({preventScroll:true});
 },
 open(id){card(id)},
+calDay(v){const[id,d]=v.split('|');calD=calD===d?'':d;$('#cal').innerHTML=calHtml(id);$(`#cal [data-v="${v}"]`)?.focus({preventScroll:true})},
+calMon(v){const[id,n]=v.split('|'),d=D(calM+'-01');d.setMonth(d.getMonth()+ +n);calM=iso(d).slice(0,7);calD='';$('#cal').innerHTML=calHtml(id);$(`#cal [data-v="${v}"]`)?.focus({preventScroll:true})},
 edit(id){if(!db.plans.length)return toast('Сначала добавьте группу в разделе «Ещё»');const s=stu(id)||{name:'',phone:'',plan:grp||plans()[0]?.id};
   sheet(id?'Данные ученика':'Новый ученик',`<label class="f">ФИО<input id="fN" value="${esc(s.name)}" autocomplete="off"></label><label class="f">Телефон<input id="fP" type="tel" value="${esc(s.phone)}" autocomplete="off"></label><label class="f">Группа<select id="fG">${planOpts(s.plan)}</select></label><p class="err" role="alert"></p><button class="btn" data-a="saveStu" data-v="${esc(id)}">Сохранить</button>`)},
 saveStu(id){const name=$('#fN').value.trim(),phone=$('#fP').value.trim();
   if(!name)return err('Введите имя ученика');if(phone&&phone.replace(/\D/g,'').length<10)return err('В телефоне не хватает цифр');
   let s=stu(id);if(!s){s={id:uid(),off:false};db.students.push(s)}
-  Object.assign(s,{name,phone,plan:$('#fG').value});save();render();card(s.id)},
+  const np=$('#fG').value;if(s.plan&&s.plan!==np)(s.hist??=[]).push({plan:s.plan,until:today()});
+  Object.assign(s,{name,phone,plan:np});save();render();card(s.id)},
 newSub(id){const p=planOf(stu(id));if(!p)return toast('Сначала выберите ученику группу');const a=activeAt(id,today()),n=subsOf(id).pop(),lo=loose(id).length,st=n&&(a||n.start>today())&&left(n)>0?add(end(n),1):today();
   sheet('Новый абонемент',`<label class="f">Начало<input id="fS" type="date" value="${st}"></label><label class="f">Цена, ₸<input id="fPr" type="number" inputmode="numeric" min="0" value="${p.price}"></label>${methods}
   <label class="c"><input id="fPaid" type="checkbox" checked>Уже оплачен</label>${lo?`<label class="c"><input id="fLo" type="checkbox" checked>Зачесть ${zan(lo)}, проведённые без абонемента</label>`:''}
