@@ -509,7 +509,7 @@ plan(id){
   const p=db.plans.find(x=>x.id===id)||{id:'',name:id==='solo'?'Индивидуально':'',solo:id==='solo',from:'',to:'',total:12,freeze:id==='solo'?7:3,price:''};
   sheet(p.id?p.name:p.solo?'Индивидуальные занятия':'Новая группа',`<label class="f">Наименование<input id="pN" value="${esc(p.name)}" placeholder="${p.solo?'Индивидуально':'Например, Дети 1'}" autocomplete="off"></label>
   <label class="f">Тренер<select id="pC">${coach(p.coach)&&!coach(p.coach).off?'':'<option value="">Выберите тренера</option>'}${team().map(c=>`<option value="${esc(c.id)}" ${c.id===p.coach?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
-  ${p.solo?'':wdsHtml('Дни занятий',p.days)}
+  ${p.solo?'':wdsHtml('Дни занятий',p.days)+'<p class="note" id="pH" role="status">Дни подставятся из графика тренера.</p>'}
   <label class="f">Занятий в абонементе<input id="pT" type="number" inputmode="numeric" min="1" max="31" value="${p.total}"></label>
   <label class="f">Дней заморозки<input id="pF" type="number" inputmode="numeric" min="0" max="31" value="${p.freeze}"></label>
   <label class="f">Цена, ₸<input id="pP" type="number" inputmode="numeric" min="0" value="${p.price}"></label>
@@ -554,6 +554,13 @@ function parse(t){return t.split(/\r?\n/).map(r=>{
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');
   if(b){const a=b.dataset.a;if(ownerOnly.has(a)&&!isMain())return;A[a](b.dataset.v)}else if(e.target===dlg)dlg.close()});
 document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;$('#list').innerHTML=tab==='mark'?markList():stuList()}});
+// выбрали тренера в карточке группы – берём его рабочие дни
+document.addEventListener('change',e=>{
+  if(e.target.id!=='pC'||!$('#pD'))return;
+  const c=coach(e.target.value);if(!c)return;
+  if(c.days.length)A.wdSet(c.days.join());
+  $('#pH').textContent=c.days.length?`Дни взяты из графика: ${c.name}. Лишние можно убрать.`:`У тренера ${c.name} не указаны рабочие дни, выберите их сами.`;
+});
 document.addEventListener('change',async e=>{if(e.target.id!=='file'||!e.target.files[0])return;
   try{const x=JSON.parse(await e.target.files[0].text());if(!['students','subs','visits'].every(k=>Array.isArray(x[k]))||!Array.isArray(x.plans||x.groups))throw 0;
     ask('Восстановить копию?','Текущие данные на этом устройстве заменятся данными из файла.','Восстановить',()=>{db=migrate(x);grp='@';db.me=(team().find(c=>c.full)||team()[0]).id;save();render();toast('Данные восстановлены')})}
