@@ -135,7 +135,7 @@ const plan0=()=>[
 const coach0=()=>[
   {id:'c1',name:'Айдос Тренеров',phone:'+7 700 000 01 01',info:'',days:[1,3,5],full:true,off:false},
   {id:'c2',name:'Рустам Наставников',phone:'+7 700 000 01 02',info:'',days:[2,4,6],full:false,off:false}];
-const blank=()=>({me:'c1',coaches:coach0(),plans:plan0(),students:[],subs:[],visits:[],closed:[]});
+const blank=()=>({me:'c1',coaches:coach0(),plans:[],students:[],subs:[],visits:[],closed:[]});
 // данные первой версии: общие условия и группы строкой
 function migrate(x){
   if(!Array.isArray(x.plans)){
@@ -156,7 +156,7 @@ function migrate(x){
   return x;
 }
 function demo(){
-  const db=blank(),t=today();
+  const db={...blank(),plans:plan0()},t=today();
   // имя, группа (0 Дети 1, 1 Дети 2, 2 Вечер, 3 индивидуально), дней с начала абонемента, занятий, оплачен, особенность
   [['Арман Тестов',2,12,5,1],['Данияр Примеров',3,27,10,1],['Тимур Образцов',1,9,4,1],['Алия Пробная',0,20,9,0],
    ['Руслан Макетов',2,36,11,1],['Ерлан Демидов',2,15,7,1,'freeze'],['Санжар Учебный',1,6,3,1],['Мадина Примерная',0,28,12,1],
@@ -182,7 +182,7 @@ function demo(){
 }
 let db;
 try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-db=db&&Array.isArray(db.students)?migrate(db):demo();
+db=db&&Array.isArray(db.students)?migrate(db):blank();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch(e){toast('Не удалось сохранить: память браузера недоступна');return false}}
 
 /* ---------- правила ---------- */
@@ -279,7 +279,7 @@ const here=s=>!grp||(auto(grp)?(grp==='@'||planOf(s)?.coach===db.me)&&(isLesson(
 function markList(){
   const c=shutOn(day);if(c)return`<div class="empty"><b>Зал закрыт${c.why?': '+esc(c.why):''}</b><br>Занятия перенесены в конец абонементов.</div>`;
   const l=people().filter(s=>here(s)&&match(s));
-  if(!l.length&&auto(grp)&&!q)return`<div class="empty">${!people().length?'Учеников пока нет. Добавьте их в разделе «Ученики».':D(day).getDay()?(grp==='~'?'У ваших групп в этот день занятий нет.':'По расписанию в этот день никого.')+' Если кто-то пришёл, нажмите «Все».':'Воскресенье, в зале выходной. Если кто-то пришёл, нажмите «Все».'}</div>`;
+  if(!l.length&&auto(grp)&&!q)return`<div class="empty">${!db.plans.length?'Начните с группы: «Ещё» → «Добавить группу».':!people().length?'Учеников пока нет. Добавьте их в разделе «Ученики».':D(day).getDay()?(grp==='~'?'У ваших групп в этот день занятий нет.':'По расписанию в этот день никого.')+' Если кто-то пришёл, нажмите «Все».':'Воскресенье, в зале выходной. Если кто-то пришёл, нажмите «Все».'}</div>`;
   return l.length?l.map(s=>{const on=db.visits.some(v=>v.sid===s.id&&v.date===day);
     return`<button class="row" data-a="visit" data-v="${s.id}" aria-pressed="${on}"><span class="m"><span class="nm">${esc(s.name)}</span>${stLine(s.id)}${pips(s.id)}</span><span class="ck"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></button>`}).join('')
     :'<div class="empty">'+(db.students.some(s=>!s.off)?'Никого не нашли. Проверьте группу и поиск.':'Учеников пока нет. Добавьте их в разделе «Ученики».')+'</div>';
@@ -323,8 +323,8 @@ more(){
   <button class="btn g" data-a="shut">Закрыть зал на дни</button><p class="note">Кто должен был заниматься в закрытый день, получит вместо него следующее занятие в конце абонемента.</p>
   <div class="box" style="margin-top:26px"><b>Данные</b><button class="btn g" data-a="import">Вставить учеников из таблицы</button>
   <button class="btn g" data-a="export">Скачать копию в файл</button><button class="btn g" data-a="pick">Восстановить из файла</button>
-  <button class="btn g" data-a="refill">Заполнить примером заново</button>
-  <button class="btn r" data-a="wipe">Стереть всё и начать с нуля</button><input id="file" type="file" accept="application/json,.json" hidden></div>`:''}`}
+  <button class="btn g" data-a="refill">Заполнить примером</button>
+  <button class="btn r" data-a="wipe">Стереть всё, кроме тренеров</button><input id="file" type="file" accept="application/json,.json" hidden></div>`:''}`}
 };
 const IC={mark:['Занятие','<path d="M4 12.5l5 5L20 6.500"/>'],stu:['Ученики','<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 010 8M18 15c3 .6 4 3 4 6"/>'],pay:['Оплаты','<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 11h18M7 15h3"/>'],more:['Ещё','<path d="M4 7h16M4 12h16M4 17h16"/>']};
 function render(){
@@ -544,8 +544,8 @@ saveImport(){const l=parse($('#fT').value),plan=$('#fG').value;if(!l.length)retu
   save();dlg.close();tab='stu';flt='all';q='';render();toast(`Добавлено: ${n}`+(l.length-n?`, повторов пропущено: ${l.length-n}`:''))},
 export(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='raund-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e3)},
 pick(){$('#file').click()},
-refill(){ask('Заполнить примером заново?','Все ученики, посещения, оплаты, группы и тренеры на этом устройстве заменятся вымышленными. Если здесь есть нужные записи, сначала скачайте копию.','Заполнить заново',()=>{db=demo();if(!save())return;tab='mark';day=today();grp='@';flt='all';q='';render();scrollTo(0,0);toast('Готово: '+plural(db.students.length,'ученик','ученика','учеников')+' в примере')})},
-wipe(){ask('Стереть всё?','Все ученики, посещения и оплаты будут удалены с этого устройства. Вернуть их можно только из скачанной копии.','Стереть всё',()=>{const{plans,coaches,me}=db;db={...blank(),plans,coaches,me};save();tab='stu';flt='all';render()})}
+refill(){ask('Заполнить примером?','Все ученики, посещения, оплаты, группы и тренеры на этом устройстве заменятся вымышленными. Если здесь есть нужные записи, сначала скачайте копию.','Заполнить',()=>{db=demo();if(!save())return;tab='mark';day=today();grp='@';flt='all';q='';render();scrollTo(0,0);toast('Готово: '+plural(db.students.length,'ученик','ученика','учеников')+' в примере')})},
+wipe(){ask('Стереть всё, кроме тренеров?','Группы, ученики, посещения и оплаты будут удалены с этого устройства, тренеры останутся. Вернуть их можно только из скачанной копии.','Стереть всё',()=>{const{coaches,me}=db;db={...blank(),coaches:coaches.filter(c=>!c.off),me};grp='@';save();tab='more';flt='all';q='';render();scrollTo(0,0);toast('Готово, остались только тренеры')})}
 };
 function parse(t){return t.split(/\r?\n/).map(r=>{
   const m=r.match(/\+?\d[\d ()\-]{8,}\d/),phone=m?m[0].trim():'';
